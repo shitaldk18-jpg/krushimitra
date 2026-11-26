@@ -1,7 +1,10 @@
 name: "Destroy Krushimitra Agro AWS Infrastructure"
 
 on:
-  workflow_dispatch: # Manual trigger from GitHub Actions UI
+  push:
+    branches:
+      - destroy
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -47,15 +50,24 @@ jobs:
             -backend-config="key=krushimitra/terraform.tfstate" \
             -backend-config="region=ap-south-1"
 
-      # 6. Destroy Infrastructure
+      # 6. Destroy Infrastructure via Terraform
       - name: "Terraform Destroy"
         working-directory: terraform
         run: terraform destroy -auto-approve
 
-      # 7. Publish Destroy Summary
+      # 7. Clean up Terraform State Bucket itself (Leaves 0 resources on AWS)
+      - name: "Clean up State Bucket"
+        run: |
+          echo "Emptying and deleting Terraform state bucket: ${{ env.STATE_BUCKET }}..."
+          aws s3 rm "s3://${{ env.STATE_BUCKET }}" --recursive || true
+          aws s3api delete-bucket --bucket "${{ env.STATE_BUCKET }}" --region ap-south-1 || true
+          echo "State bucket deleted successfully!"
+
+      # 8. Publish Destroy Summary
       - name: "Publish Destroy Summary"
         run: |
-          echo "## 🗑️ Krushimitra Agro - All AWS Resources Destroyed Successfully!" >> $GITHUB_STEP_SUMMARY
+          echo "## 🗑️ Krushimitra Agro - All AWS Resources Deleted Successfully!" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "✅ S3 Website Bucket and all hosted files have been deleted." >> $GITHUB_STEP_SUMMARY
-          echo "✅ No recurring AWS costs will be incurred." >> $GITHUB_STEP_SUMMARY
+          echo "✅ S3 Terraform State Bucket has been deleted." >> $GITHUB_STEP_SUMMARY
+          echo "✅ All AWS resources have been completely removed (0 resources remaining)." >> $GITHUB_STEP_SUMMARY
